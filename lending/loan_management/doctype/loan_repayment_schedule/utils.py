@@ -11,18 +11,24 @@ def add_single_month(date):
 		return add_months(date, 1)
 
 
-def get_monthly_repayment_amount(loan_amount, rate_of_interest, repayment_periods, frequency):
+def get_monthly_repayment_amount(
+	loan_amount, rate_of_interest, repayment_periods, frequency, ceil_monthly_repayment=False
+):
 	if frequency == "One Time":
 		repayment_periods = 1
 
 	if rate_of_interest:
 		monthly_interest_rate = flt(rate_of_interest) / (get_frequency(frequency) * 100)
-		monthly_repayment_amount = math.ceil(
-			(loan_amount * monthly_interest_rate * (1 + monthly_interest_rate) ** repayment_periods)
-			/ ((1 + monthly_interest_rate) ** repayment_periods - 1)
-		)
+		monthly_repayment_amount = (
+			loan_amount * monthly_interest_rate * (1 + monthly_interest_rate) ** repayment_periods
+		) / ((1 + monthly_interest_rate) ** repayment_periods - 1)
 	else:
 		monthly_repayment_amount = math.ceil(flt(loan_amount) / repayment_periods)
+
+	if ceil_monthly_repayment:
+		monthly_repayment_amount = math.ceil(monthly_repayment_amount)
+	else:
+		monthly_repayment_amount = flt(monthly_repayment_amount)
 	return monthly_repayment_amount
 
 
@@ -116,3 +122,22 @@ def get_loan_partner_details(loan_partner):
 	)
 
 	return loan_partner_details
+
+
+def get_ceil_monthly_repayment(loan=None, loan_product=None):
+	# The below query fetches the flag from Loan Product directly.
+	# I think this is easier and more straightforward than creating
+	# a chain of docs with redundant values
+	# (Loan Product -> Loan -> Loan Repayment)
+
+	loan_product_doc = frappe.query_builder.DocType("Loan Product")
+	loan_doc = frappe.query_builder.DocType("Loan")
+
+	query = frappe.qb.from_(loan_product_doc).select(loan_product_doc.ceil_monthly_repayment)
+	if loan:
+		loan_query = frappe.qb.from_(loan_doc).where(loan_doc.name == loan).select(loan_doc.loan_product)
+		query = query.where(loan_product_doc.name == loan_query)
+	if loan_product:
+		query = query.where(loan_product_doc.name == loan_product)
+	ceil_monthly_repayment = query.run()[0][0]
+	return ceil_monthly_repayment

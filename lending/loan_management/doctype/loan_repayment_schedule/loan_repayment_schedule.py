@@ -21,6 +21,7 @@ from lending.loan_management.doctype.loan_demand.loan_demand import create_loan_
 from lending.loan_management.doctype.loan_repayment_schedule.utils import (
 	add_single_month,
 	get_amounts,
+	get_ceil_monthly_repayment,
 	get_loan_partner_details,
 	get_monthly_repayment_amount,
 	set_demand,
@@ -29,6 +30,7 @@ from lending.loan_management.doctype.loan_repayment_schedule.utils import (
 
 class LoanRepaymentSchedule(Document):
 	def validate(self):
+		self.set_ceil_monthly_repayment()
 		self.set_repayment_period()
 		self.set_repayment_start_date()
 		self.validate_repayment_method()
@@ -43,6 +45,9 @@ class LoanRepaymentSchedule(Document):
 
 	def set_maturity_date(self):
 		self.maturity_date = self.get("repayment_schedule")[-1].payment_date
+
+	def set_ceil_monthly_repayment(self):
+		self.ceil_monthly_repayment = get_ceil_monthly_repayment(loan=self.loan)
 
 	def on_submit(self):
 		self.make_demand_for_advance_payment()
@@ -281,7 +286,11 @@ class LoanRepaymentSchedule(Document):
 
 		if not self.restructure_type and self.repayment_method != "Repay Fixed Amount per Period":
 			monthly_repayment_amount = get_monthly_repayment_amount(
-				balance_amount, rate_of_interest, self.repayment_periods, self.repayment_frequency
+				balance_amount,
+				rate_of_interest,
+				self.repayment_periods,
+				self.repayment_frequency,
+				ceil_monthly_repayment=self.ceil_monthly_repayment,
 			)
 		else:
 			monthly_repayment_amount = self.monthly_repayment_amount
@@ -318,7 +327,11 @@ class LoanRepaymentSchedule(Document):
 					):
 						balance_amount = self.loan_amount + moratorium_interest
 						monthly_repayment_amount = get_monthly_repayment_amount(
-							balance_amount, rate_of_interest, self.repayment_periods, self.repayment_frequency
+							balance_amount,
+							rate_of_interest,
+							self.repayment_periods,
+							self.repayment_frequency,
+							ceil_monthly_repayment=self.ceil_monthly_repayment,
 						)
 						moratorium_interest = 0
 
@@ -574,6 +587,7 @@ class LoanRepaymentSchedule(Document):
 							self.rate_of_interest,
 							self.repayment_periods,
 							self.repayment_frequency,
+							ceil_monthly_repayment=self.ceil_monthly_repayment,
 						)
 						return (
 							previous_interest_amount,
@@ -661,6 +675,7 @@ class LoanRepaymentSchedule(Document):
 						self.rate_of_interest,
 						self.repayment_periods - completed_tenure,
 						self.repayment_frequency,
+						ceil_monthly_repayment=self.ceil_monthly_repayment,
 					)
 
 				if self.restructure_type == "Pre Payment" and self.repayment_frequency != "One Time":
