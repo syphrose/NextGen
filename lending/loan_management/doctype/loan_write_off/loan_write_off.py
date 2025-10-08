@@ -15,6 +15,7 @@ from erpnext.controllers.accounts_controller import AccountsController
 from lending.loan_management.doctype.loan_repayment.loan_repayment import (
 	get_pending_principal_amount,
 )
+from lending.loan_management.utils import loan_accounting_enabled
 
 
 class LoanWriteOff(AccountsController):
@@ -112,7 +113,9 @@ class LoanWriteOff(AccountsController):
 		if not self.is_settlement_write_off:
 			make_loan_waivers(self.loan, self.value_date)
 
-		self.make_gl_entries()
+		if loan_accounting_enabled(self.company):
+			self.make_gl_entries()
+
 		self.cancel_suspense_entries()
 		write_off_charges(self.loan, self.posting_date, self.value_date, self.company, on_write_off=True)
 		self.close_employee_loan()
@@ -156,7 +159,10 @@ class LoanWriteOff(AccountsController):
 	def on_cancel(self):
 		self.ignore_linked_doctypes = ["GL Entry", "Payment Ledger Entry"]
 		self.cancel_waiver_entries()
-		self.make_gl_entries(cancel=1)
+
+		if loan_accounting_enabled(self.company):
+			self.make_gl_entries(cancel=1)
+
 		self.close_employee_loan(cancel=1)
 		self.update_outstanding_amount_and_status(cancel=1)
 
